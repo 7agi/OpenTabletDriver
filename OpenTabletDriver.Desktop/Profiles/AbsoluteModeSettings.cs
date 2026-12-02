@@ -44,6 +44,28 @@ namespace OpenTabletDriver.Desktop.Profiles
             get => _lockar;
         }
 
+        /// <summary>
+        /// Locks the tablet area to <see cref="TabletAspectRatio"/> (width / height), independent of the display area.
+        /// Mutually exclusive with <see cref="LockAspectRatio"/> in the UI.
+        /// </summary>
+        [JsonProperty(nameof(LockTabletAspectRatio))]
+        public bool LockTabletAspectRatio
+        {
+            get;
+            set => RaiseAndSetIfChanged(ref field, value);
+        }
+
+        /// <summary>
+        /// The tablet area width / height ratio to keep while <see cref="LockTabletAspectRatio"/> is enabled.
+        /// A value of 0 means it has not been captured yet.
+        /// </summary>
+        [JsonProperty(nameof(TabletAspectRatio))]
+        public float TabletAspectRatio
+        {
+            get;
+            set => RaiseAndSetIfChanged(ref field, value);
+        }
+
         public static AbsoluteModeSettings GetDefaults(DigitizerSpecifications digitizer)
         {
             var display = AppInfo.PluginManager.GetService<IVirtualScreen>() ?? throw new InvalidOperationException($"Could not get {nameof(IVirtualScreen)} from DI");

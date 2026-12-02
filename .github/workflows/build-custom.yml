@@ -1,0 +1,78 @@
+name: Build custom OpenTabletDriver
+
+# Lean build for this fork: Windows x64 (WPF UI + daemon + console), optional Linux x64 tarball.
+# The upstream ".NET CI" workflow also runs on push/PR and builds every platform, so you can
+# delete .github/workflows/dotnet.yml (or disable it in the Actions tab) to avoid the noise.
+
+on:
+  workflow_dispatch:
+    inputs:
+      linux:
+        description: 'Also build the Linux x64 tarball'
+        type: boolean
+        default: false
+  push:
+    branches: [ '**' ]
+    paths-ignore:
+      - '**.md'
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Windows x64
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0   # tags + history are used for the version suffix
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0'
+
+      - name: Build and package
+        id: build
+        run: ./eng/bash/package.sh --signed false --package windows -r win-x64 --output build-windows
+
+      - name: Zip
+        shell: pwsh
+        run: |
+          $name = "${{ steps.build.outputs.output-file-display-name }}"
+          if (-not $name) { $name = "OpenTabletDriver-custom_win-x64" }
+          $dir = Get-ChildItem build-windows -Directory | Select-Object -First 1
+          Compress-Archive -Path "$($dir.FullName)\*" -DestinationPath "$name.zip"
+          "ZIP_NAME=$name.zip" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: OpenTabletDriver-windows-x64
+          path: ${{ env.ZIP_NAME }}
+          if-no-files-found: error
+
+  linux:
+    name: Linux x64 tarball
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.linux }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0'
+
+      - name: Build and package
+        id: build
+        run: ./eng/bash/package.sh --signed false --package BinaryTarBall -r linux-x64 --output build-linux
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: OpenTabletDriver-linux-x64
+          path: build-linux/${{ steps.build.outputs.output-file }}
+          if-no-files-found: error

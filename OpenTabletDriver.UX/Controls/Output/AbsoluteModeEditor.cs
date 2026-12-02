@@ -57,9 +57,7 @@ namespace OpenTabletDriver.UX.Controls.Output
                         MenuText = "Full area",
                         Action = () =>
                         {
-                            Vector2 tabletSize = new Vector2(tabletAreaEditor.FullAreaBounds!.Value.Width, tabletAreaEditor.FullAreaBounds!.Value.Height);
-                            var displayRatio = displayAreaEditor.Area!.Width / displayAreaEditor.Area!.Height;
-                            var largestArea = tabletAreaEditor.LockAspectRatio ? GetLargestRectInRotatedRectRatioLocked(tabletSize, tabletAreaEditor.Area!.Rotation, displayRatio) : GetLargestRectInRotatedRect(tabletSize, tabletAreaEditor.Area!.Rotation);
+                            var largestArea = GetLargestTabletArea();
                             tabletAreaEditor.Area!.Y = tabletAreaEditor.FullAreaBounds!.Value.Center.Y;
                             tabletAreaEditor.Area!.X = tabletAreaEditor.FullAreaBounds!.Value.Center.X;
                             tabletAreaEditor.Area!.Width = largestArea.X;
@@ -71,9 +69,7 @@ namespace OpenTabletDriver.UX.Controls.Output
                         MenuText = "Quarter area",
                         Action = () =>
                         {
-                            Vector2 tabletSize = new Vector2(tabletAreaEditor.FullAreaBounds!.Value.Width, tabletAreaEditor.FullAreaBounds!.Value.Height);
-                            var displayRatio = displayAreaEditor.Area!.Width / displayAreaEditor.Area!.Height;
-                            var largestArea = tabletAreaEditor.LockAspectRatio ? GetLargestRectInRotatedRectRatioLocked(tabletSize, tabletAreaEditor.Area!.Rotation, displayRatio) : GetLargestRectInRotatedRect(tabletSize, tabletAreaEditor.Area!.Rotation);
+                            var largestArea = GetLargestTabletArea();
                             tabletAreaEditor.Area!.Y = tabletAreaEditor.FullAreaBounds!.Value.Center.Y;
                             tabletAreaEditor.Area!.X = tabletAreaEditor.FullAreaBounds!.Value.Center.X;
                             tabletAreaEditor.Area!.Width = largestArea.X / 2;
@@ -90,6 +86,7 @@ namespace OpenTabletDriver.UX.Controls.Output
             tabletAreaEditor.LockToUsableAreaBinding.Bind(App.Current, c => c.Settings.LockUsableAreaTablet);
 
             tabletAreaEditor.LockAspectRatioBinding.Bind(SettingsBinding.Child(c => c!.LockAspectRatio));
+            tabletAreaEditor.LockTabletAspectRatioBinding.Bind(SettingsBinding.Child(c => c!.LockTabletAspectRatio));
             tabletAreaEditor.AreaClippingBinding.Bind(SettingsBinding.Child(c => c!.EnableClipping));
             tabletAreaEditor.IgnoreOutsideAreaBinding.Bind(SettingsBinding.Child(c => c!.EnableAreaLimiting));
 
@@ -111,7 +108,14 @@ namespace OpenTabletDriver.UX.Controls.Output
             tabletX.DataValueChanged += HandleTabletAreaConstraint;
             tabletY.DataValueChanged += HandleTabletAreaConstraint;
 
+            // the two aspect ratio locks are mutually exclusive, so this must run before HookAspectRatioLock
+            tabletAreaEditor.LockAspectRatioChanged += HandleDisplayLockEnabled;
             tabletAreaEditor.LockAspectRatioChanged += HookAspectRatioLock;
+            tabletAreaEditor.LockTabletAspectRatioChanged += HandleTabletLockChanged;
+
+            // registered after the area constraint handlers so the constraint is applied first
+            tabletWidth.DataValueChanged += HandleTabletAspectRatioLock;
+            tabletHeight.DataValueChanged += HandleTabletAspectRatioLock;
 
             tabletAreaEditor.LockToUsableAreaChanged += HandleTabletAreaConstraint;
             displayAreaEditor.LockToUsableAreaChanged += HandleDisplayAreaConstraint;
@@ -124,6 +128,7 @@ namespace OpenTabletDriver.UX.Controls.Output
 
         private bool arLockHooked;
         private bool handlingArLock;
+        private bool handlingTabletArLock;
         private bool handlingForcedArConstraint;
         private bool handlingSettingsChanging;
         private DirectBinding<float> displayWidth;
@@ -239,6 +244,111 @@ namespace OpenTabletDriver.UX.Controls.Output
             }
 
             handlingArLock = false;
+        }
+
+        /// <summary>
+        /// The tablet width/height ratio that is being locked, falling back to the current area if none was stored.
+        /// </summary>
+        private float GetLockedTabletRatio()
+        {
+            var stored = Settings?.TabletAspectRatio ?? 0;
+            if (stored > 0)
+                return stored;
+
+            return tabletHeight.DataValue > 0 ? tabletWidth.DataValue / tabletHeight.DataValue : 0;
+        }
+
+        private void HandleDisplayLockEnabled(object? sender, EventArgs e)
+        {
+            if (handlingSettingsChanging) return;
+
+            if (tabletAreaEditor.LockAspectRatio && tabletAreaEditor.LockTabletAspectRatio)
+                tabletAreaEditor.LockTabletAspectRatio = false;
+        }
+
+        private void HandleTabletLockChanged(object? sender, EventArgs e)
+        {
+            if (handlingSettingsChanging || Settings == null) return;
+            if (!tabletAreaEditor.LockTabletAspectRatio) return;
+
+            // remember the ratio the area has right now
+            if (tabletWidth.DataValue > 0 && tabletHeight.DataValue > 0)
+                Settings.TabletAspectRatio = tabletWidth.DataValue / tabletHeight.DataValue;
+
+            if (tabletAreaEditor.LockAspectRatio)
+                tabletAreaEditor.LockAspectRatio = false;
+        }
+
+        private void HandleTabletAspectRatioLock(object? sender, EventArgs e)
+        {
+            if (!tabletAreaEditor.LockTabletAspectRatio) return;
+            if (handlingTabletArLock || handlingArLock || handlingSettingsChanging || Settings == null) return;
+
+            var ratio = GetLockedTabletRatio();
+            if (ratio <= 0) return;
+
+            // e.g. lock enabled by editing the settings file by hand
+            if (Settings.TabletAspectRatio <= 0)
+                Settings.TabletAspectRatio = ratio;
+
+            handlingTabletArLock = true;
+            try
+            {
+                var width = tabletWidth.DataValue;
+                var height = tabletHeight.DataValue;
+
+                // whichever side was edited drives the other one
+                if (sender == tabletHeight)
+                    width = height * ratio;
+                else
+                    height = width / ratio;
+
+                var fullBounds = tabletAreaEditor.FullAreaBounds;
+                if (tabletAreaEditor.LockToUsableArea && fullBounds.HasValue && fullBounds.Value.Width > 0 && fullBounds.Value.Height > 0)
+                {
+                    if (width > fullBounds.Value.Width)
+                    {
+                        width = fullBounds.Value.Width;
+                        height = width / ratio;
+                    }
+
+                    if (height > fullBounds.Value.Height)
+                    {
+                        height = fullBounds.Value.Height;
+                        width = height * ratio;
+                    }
+                }
+
+                if (tabletWidth.DataValue != width)
+                    tabletWidth.DataValue = width;
+                if (tabletHeight.DataValue != height)
+                    tabletHeight.DataValue = height;
+            }
+            finally
+            {
+                handlingTabletArLock = false;
+            }
+        }
+
+        // Largest tablet area for the current rotation, honoring whichever aspect ratio lock is enabled
+        private Vector2 GetLargestTabletArea()
+        {
+            var tabletSize = new Vector2(tabletAreaEditor.FullAreaBounds!.Value.Width, tabletAreaEditor.FullAreaBounds!.Value.Height);
+            var rotation = tabletAreaEditor.Area!.Rotation;
+
+            if (tabletAreaEditor.LockTabletAspectRatio)
+            {
+                var ratio = GetLockedTabletRatio();
+                if (ratio > 0)
+                    return GetLargestRectInRotatedRectRatioLocked(tabletSize, rotation, ratio);
+            }
+            else if (tabletAreaEditor.LockAspectRatio)
+            {
+                var displayRatio = displayAreaEditor.Area!.Width / displayAreaEditor.Area!.Height;
+                return GetLargestRectInRotatedRectRatioLocked(tabletSize, rotation, displayRatio);
+            }
+
+            return GetLargestRectInRotatedRect(tabletSize, rotation);
         }
 
         private void HandleTabletAreaConstraint(object? sender, EventArgs args)

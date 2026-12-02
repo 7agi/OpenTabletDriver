@@ -95,6 +95,7 @@ namespace OpenTabletDriver.Console
             CreateCommand<string, bool>(SetEnableClipping, "Sets whether inputs should be limited to the specified areas"),
             CreateCommand<string, bool>(SetEnableAreaLimiting, "Sets whether inputs outside of the tablet area should be ignored"),
             CreateCommand<string, bool>(SetLockAspectRatio, "Sets whether to lock tablet width/height to display width/height ratio"),
+            CreateCommand<string, bool>(SetLockTabletAspectRatio, "Sets whether to lock the tablet area to its own current width/height ratio"),
         ];
 
         private static readonly IEnumerable<Command> RequestCommands =

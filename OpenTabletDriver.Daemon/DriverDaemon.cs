@@ -303,7 +303,9 @@ namespace OpenTabletDriver.Daemon
                                 },
                                 EnableClipping = profile.AbsoluteModeSettings.EnableClipping,
                                 EnableAreaLimiting = profile.AbsoluteModeSettings.EnableAreaLimiting,
-                                LockAspectRatio = profile.AbsoluteModeSettings.LockAspectRatio
+                                LockAspectRatio = profile.AbsoluteModeSettings.LockAspectRatio,
+                                LockTabletAspectRatio = profile.AbsoluteModeSettings.LockTabletAspectRatio,
+                                TabletAspectRatio = profile.AbsoluteModeSettings.TabletAspectRatio
                             };
                         }
 

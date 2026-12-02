@@ -269,6 +269,27 @@ namespace OpenTabletDriver.Console
             });
         }
 
+        private static async Task SetLockTabletAspectRatio(string tablet, bool isEnabled)
+        {
+            await ModifyProfile(tablet, p =>
+            {
+                if (p.AbsoluteModeSettings == null)
+                    throw new InvalidOperationException($"Could not find {nameof(p.AbsoluteModeSettings)} in profile");
+
+                var settings = p.AbsoluteModeSettings;
+                if (isEnabled)
+                {
+                    // capture the current ratio and make sure the two locks don't fight each other
+                    if (settings.Tablet.Height > 0)
+                        settings.TabletAspectRatio = settings.Tablet.Width / settings.Tablet.Height;
+                    settings.LockAspectRatio = false;
+                }
+
+                settings.LockTabletAspectRatio = isEnabled;
+                return Task.CompletedTask;
+            });
+        }
+
         private static async Task SetOutputMode(string tablet, string path)
         {
             var outputMode = PluginSettingStore.FromPath(path);
@@ -390,6 +411,7 @@ namespace OpenTabletDriver.Console
             await Out.WriteLineAsync($"Area clipping: {profile.AbsoluteModeSettings.EnableClipping}");
             await Out.WriteLineAsync($"Tablet area limiting: {profile.AbsoluteModeSettings.EnableAreaLimiting}");
             await Out.WriteLineAsync($"Lock aspect ratio: {profile.AbsoluteModeSettings.LockAspectRatio}");
+            await Out.WriteLineAsync($"Lock tablet aspect ratio: {profile.AbsoluteModeSettings.LockTabletAspectRatio} ({profile.AbsoluteModeSettings.TabletAspectRatio:0.####})");
         }
 
         private static async Task GetOutputMode(string tablet)

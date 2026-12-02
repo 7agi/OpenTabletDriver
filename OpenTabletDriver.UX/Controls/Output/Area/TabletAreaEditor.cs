@@ -11,17 +11,19 @@ namespace OpenTabletDriver.UX.Controls.Output
     {
         public TabletAreaEditor()
         {
-            this.ToolTip = "You can right click the area editor to enable aspect ratio locking, adjust alignment, or resize the area.";
+            this.ToolTip = "You can right click the area editor to enable aspect ratio locking (to the display or to the current tablet ratio), adjust alignment, or resize the area.";
         }
 
-        private BooleanCommand? lockArCmd, areaClippingCmd, ignoreOutsideAreaCmd;
-        private bool lockAspectRatio, areaClipping, ignoreOutsideArea;
+        private BooleanCommand? lockArCmd, lockTabletArCmd, areaClippingCmd, ignoreOutsideAreaCmd;
+        private bool lockAspectRatio, lockTabletAspectRatio, areaClipping, ignoreOutsideArea;
 
         public event EventHandler<EventArgs>? LockAspectRatioChanged;
+        public event EventHandler<EventArgs>? LockTabletAspectRatioChanged;
         public event EventHandler<EventArgs>? AreaClippingChanged;
         public event EventHandler<EventArgs>? IgnoreOutsideAreaChanged;
 
         protected virtual void OnLockAspectRatioChanged() => LockAspectRatioChanged?.Invoke(this, new EventArgs());
+        protected virtual void OnLockTabletAspectRatioChanged() => LockTabletAspectRatioChanged?.Invoke(this, new EventArgs());
         protected virtual void OnAreaClippingChanged() => AreaClippingChanged?.Invoke(this, new EventArgs());
         protected virtual void OnIgnoreOutsideAreaChanged() => IgnoreOutsideAreaChanged?.Invoke(this, new EventArgs());
 
@@ -33,6 +35,16 @@ namespace OpenTabletDriver.UX.Controls.Output
                 this.OnLockAspectRatioChanged();
             }
             get => this.lockAspectRatio;
+        }
+
+        public bool LockTabletAspectRatio
+        {
+            set
+            {
+                this.lockTabletAspectRatio = value;
+                this.OnLockTabletAspectRatioChanged();
+            }
+            get => this.lockTabletAspectRatio;
         }
 
         public bool AreaClipping
@@ -65,6 +77,20 @@ namespace OpenTabletDriver.UX.Controls.Output
                     (c, v) => c.LockAspectRatio = v,
                     (c, h) => c.LockAspectRatioChanged += h,
                     (c, h) => c.LockAspectRatioChanged -= h
+                );
+            }
+        }
+
+        public BindableBinding<TabletAreaEditor, bool> LockTabletAspectRatioBinding
+        {
+            get
+            {
+                return new BindableBinding<TabletAreaEditor, bool>(
+                    this,
+                    c => c.LockTabletAspectRatio,
+                    (c, v) => c.LockTabletAspectRatio = v,
+                    (c, h) => c.LockTabletAspectRatioChanged += h,
+                    (c, h) => c.LockTabletAspectRatioChanged -= h
                 );
             }
         }
@@ -108,6 +134,12 @@ namespace OpenTabletDriver.UX.Controls.Output
                 MenuText = "Lock aspect ratio"
             };
 
+            lockTabletArCmd = new BooleanCommand
+            {
+                MenuText = "Lock tablet area aspect ratio",
+                ToolTip = "Keeps the tablet area at its current width/height ratio, so changing the width or height scales the other."
+            };
+
             areaClippingCmd = new BooleanCommand
             {
                 MenuText = "Clamp input outside area"
@@ -122,6 +154,7 @@ namespace OpenTabletDriver.UX.Controls.Output
                 new Command[]
                 {
                     lockArCmd,
+                    lockTabletArCmd,
                     areaClippingCmd,
                     ignoreOutsideAreaCmd
                 }
@@ -138,6 +171,7 @@ namespace OpenTabletDriver.UX.Controls.Output
             );
 
             lockArCmd.CheckedBinding.Cast<bool>().Bind(LockAspectRatioBinding);
+            lockTabletArCmd.CheckedBinding.Cast<bool>().Bind(LockTabletAspectRatioBinding);
             areaClippingCmd.CheckedBinding.Cast<bool>().Bind(AreaClippingBinding);
             ignoreOutsideAreaCmd.CheckedBinding.Cast<bool>().Bind(IgnoreOutsideAreaBinding);
         }
